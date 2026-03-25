@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zero-Trust AI-MFA - Đăng Ký</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { 
+            background: linear-gradient(135deg,#667eea 0%,#764ba2 100%); 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            min-height:100vh; 
+            display:flex; 
+            align-items:center; 
+            justify-content:center;
+            padding: 20px;
+        }
+        .card { 
+            width:100%; 
+            max-width:800px; 
+            border-radius:15px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        .qr-box { 
+            text-align:center; 
+            background: #f8f9fa;
+            padding: 30px;
+            border-left: 1px solid #dee2e6;
+        }
+        .qr-box img { 
+            max-width:200px; 
+            border: 5px solid white;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            margin-bottom: 15px;
+        }
+        .secret-text { 
+            font-family: monospace;
+            background: #e9ecef;
+            padding: 5px 10px;
+            border-radius: 4px;
+            word-break: break-all;
+            font-weight: bold;
+        }
+        .btn-primary { background: linear-gradient(135deg,#667eea,#764ba2); border:none; }
+    </style>
+</head>
+<body>
+    <div class="card bg-white">
+        <div class="row g-0">
+            <!-- Cột bên trái: Form đăng ký -->
+            <div class="col-md-6 p-4">
+                <h3 class="fw-bold mb-3">Tạo tài khoản</h3>
+                <p class="text-muted small mb-4">Nhập thông tin để đăng ký và thiết lập mã 2FA (Google Authenticator).</p>
+                
+                <form id="registerForm">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Tên đăng nhập</label>
+                        <input type="text" id="regUsername" class="form-control" placeholder="Ví dụ: admin" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Mật khẩu</label>
+                        <input type="password" id="regPassword" class="form-control" placeholder="••••••••" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Device ID (Thiết bị này)</label>
+                        <input type="text" id="regDeviceId" class="form-control bg-light" readonly>
+                    </div>
+                    <button class="btn btn-primary w-100 py-2 fw-bold" type="submit" id="btnSubmit">
+                        1. Đăng ký & Lấy mã QR
+                    </button>
+                </form>
+
+                <div class="text-center mt-4">
+                    <a href="/" class="text-decoration-none small">← Quay lại Đăng nhập</a>
+                </div>
+            </div>
+
+            <!-- Cột bên phải: Hiển thị QR -->
+            <div class="col-md-6 qr-box d-flex flex-column justify-content-center align-items-center">
+                <div id="qrPlaceholder">
+                    <div class="text-muted small">Mã QR sẽ xuất hiện tại đây sau khi bạn đăng ký thành công.</div>
+                </div>
+                
+                <div id="qrContent" style="display: none; width: 100%;">
+                    <h6 class="fw-bold">Quét mã QR bằng Authenticator</h6>
+                    <img id="qrImage" src="" alt="QR Code">
+                    <div class="mb-3">
+                        <small class="text-muted">Secret Key:</small><br>
+                        <span id="secretKey" class="secret-text">-</span>
+                    </div>
+                    <hr>
+                    <div class="px-3">
+                        <label class="form-label small fw-bold">2. Nhập mã 6 số để xác nhận</label>
+                        <div class="input-group mb-2">
+                            <input type="text" id="confirmCode" class="form-control" placeholder="000000" maxlength="6">
+                            <button class="btn btn-success" id="btnConfirm">Xác nhận</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+    // Tự động tạo hoặc lấy Device ID từ LocalStorage
+    async function initDeviceId() {
+        let deviceId = localStorage.getItem('device_id');
+        if (!deviceId) {
+            deviceId = 'PC-' + Math.random().toString(36).substring(2, 10).toUpperCase();
+            localStorage.setItem('device_id', deviceId);
+        }
+        document.getElementById('regDeviceId').value = deviceId;
+        return deviceId;
+    }
+
+    const deviceId = initDeviceId();
+
+    // Sự kiện 1: Đăng ký tài khoản
+    document.getElementById('registerForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const username = document.getElementById('regUsername').value.trim();
+        const password = document.getElementById('regPassword').value.trim();
+        const devId = document.getElementById('regDeviceId').value;
+
+        try {
+            const response = await fetch('/api/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ 
+                    username: username, 
+                    password: password, 
+                    device_id: devId 
+                })
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                // Hiện vùng QR
+                document.getElementById('qrPlaceholder').style.display = 'none';
+                document.getElementById('qrContent').style.display = 'block';
+                document.getElementById('qrImage').src = data.qr_url;
+                
+                // Trích xuất secret key từ URI để hiển thị
+                const secret = data.otpauth_uri.split('secret=')[1].split('&')[0];
+                document.getElementById('secretKey').innerText = secret;
+                
+                // Vô hiệu hóa form đăng ký
+                document.getElementById('btnSubmit').disabled = true;
+                
+                alert('✅ Đăng ký thành công! Hãy quét mã QR vào điện thoại.');
+            } else {
+                alert('❌ Lỗi: ' + (data.detail || data.message));
+            }
+        } catch (err) {
+            alert('❌ Lỗi kết nối: ' + err.message);
+        }
+    });
+
+    // Sự kiện 2: Xác nhận mã OTP để Tin cậy thiết bị
+    document.getElementById('btnConfirm').addEventListener('click', async () => {
+        const username = document.getElementById('regUsername').value.trim();
+        const devId = document.getElementById('regDeviceId').value;
+        const code = document.getElementById('confirmCode').value.trim();
+
+        if (code.length !== 6) {
+            alert('Vui lòng nhập đủ 6 chữ số.');
+            return;
+        }
+
+        try {
+            const response = await fetch('/api/confirm-mfa', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ 
+                    username: username, 
+                    device_id: devId, 
+                    code: code 
+                })
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                alert('✅ Xác nhận thành công! Thiết bị đã được tin cậy.');
+                window.location.href = "/"; // Quay lại trang login
+            } else {
+                alert('❌ Mã không đúng hoặc đã hết hạn: ' + (data.detail || data.message));
+            }
+        } catch (err) {
+            alert('❌ Lỗi xác nhận: ' + err.message);
+        }
+    });
+</script>
+</body>
+</html>

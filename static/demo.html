@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Demo - Zero-Trust AI-MFA Simulator</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 16px; }
+    .layout { display:flex; gap:16px; }
+    .left { width:45%; border:1px solid #ddd; padding:12px; border-radius:6px }
+    .right { flex:1; border:1px solid #ddd; padding:12px; border-radius:6px }
+    .controls { display:flex; flex-direction:column; gap:8px; margin-bottom:12px }
+    label { font-weight:600; font-size:13px }
+    select,input { padding:6px; border-radius:4px; border:1px solid #ccc }
+    .btn { display:inline-block; padding:8px 12px; border-radius:6px; cursor:pointer; background:#1976d2; color:#fff; text-decoration:none; border:none }
+    .btn.secondary{ background:#6c757d }
+    .chart-wrap { margin-top:12px }
+    .chart { width:100%; height:180px; }
+    .sample-box { border:1px dashed #ccc; padding:10px; border-radius:6px; background:#fafafa }
+    .status { margin-top:12px; padding:8px; border-radius:6px }
+    .ok { background:#e6ffed; border:1px solid #b7f0c7 }
+    .warn { background:#fff4e6; border:1px solid #ffd59a }
+  </style>
+</head>
+<body>
+  <h2>Zero-Trust AI-MFA — Demo (Trends & Simulation)</h2>
+  <div id="modelMetrics" style="margin-top:8px; font-size:14px;color:#333;">Loading metrics...</div>
+  <p>Trends được tính từ toàn bộ dataset (10k). Chọn filter bên trái để lấy một phiên mẫu, mô phỏng login bên phải.</p>
+  <div style="margin-bottom:8px; display:flex; gap:8px; align-items:center;">
+    <a class="btn" href="/">Back Home</a>
+    <a class="btn secondary" id="configBtn">Config</a>
+    <button id="btnTrainModel" class="btn" style="margin-left:auto;">Re‑train Model</button>
+  </div>
+
+  <div class="layout">
+    <div class="left">
+      <h3>Filters & Trends</h3>
+      <div class="controls">
+        <div>
+          <label>Hour</label>
+          <select id="selHour"><option value="">Any</option></select>
+        </div>
+        <div>
+          <label>Location</label>
+          <select id="selLocation"><option value="">Any</option></select>
+        </div>
+        <div>
+          <label>Device Type</label>
+          <select id="selDevice"><option value="">Any</option></select>
+        </div>
+        <div>
+          <label>Is Known Device</label>
+          <select id="selKnown"><option value="">Any</option><option value="True">True</option><option value="False">False</option></select>
+        </div>
+        <div>
+          <label>Target Class</label>
+          <select id="selTarget"><option value="">Any</option></select>
+        </div>
+        <div style="margin-top:8px; display:flex; gap:8px">
+          <button class="btn" id="btnGetSample">Get Sample</button>
+          <button class="btn secondary" id="btnRandom">Random Sample</button>
+        </div>
+      </div>
+
+      <h4>Hourly Trend</h4>
+      <div class="chart-wrap"><canvas id="chartHourly" class="chart"></canvas></div>
+
+      <h4 style="margin-top:12px">Target Distribution</h4>
+      <div class="chart-wrap"><canvas id="chartTarget" class="chart"></canvas></div>
+
+      <h4 style="margin-top:12px">Top Devices</h4>
+      <div class="chart-wrap"><canvas id="chartDevices" class="chart"></canvas></div>
+    </div>
+
+    <div class="right">
+      <h3>Login Simulation</h3>
+
+      <div style="display:flex; gap:12px; align-items:flex-start">
+        <div style="flex:1">
+          <div class="sample-box" id="sampleBox">
+            <em>No sample selected</em>
+          </div>
+        </div>
+        <div style="width:380px">
+          <form id="demoLoginForm">
+            <div style="margin-bottom:8px">
+              <label>Device ID</label><br>
+              <input id="inputDeviceId" type="text" value="7eecd05d" style="width:100%" />
+            </div>
+            <div style="margin-bottom:8px">
+              <label>IP Address</label><br>
+              <input id="inputIP" type="text" value="113.161.208.253" style="width:100%" />
+            </div>
+            <div style="margin-bottom:8px">
+              <label>Timestamp</label><br>
+              <input id="inputTimestamp" type="text" value="15:37:52" style="width:100%" />
+            </div>
+            <div style="margin-bottom:8px">
+              <label>Username</label><br>
+              <input id="inputUsername" type="text" placeholder="demo_user" style="width:100%" />
+            </div>
+            <div style="margin-bottom:8px">
+              <label>Password (optional)</label><br>
+              <input id="inputPassword" type="password" placeholder="(any)" style="width:100%" />
+            </div>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <div style="flex:1; font-size:13px; color:#555">Selected sample will auto-fill the main login form. Toggle <strong>Require OTP</strong> below to force MFA for this session.</div>
+              <button class="btn secondary" id="btnClear">Clear</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div id="result" style="margin-top:12px"></div>
+
+      <h4 style="margin-top:14px">Recent Demo Logs</h4>
+      <div id="demoLogs" style="max-height:220px; overflow:auto; border:1px solid #eee; padding:8px; border-radius:6px; background:#fff"></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    const configBtn = document.getElementById('configBtn')
+    configBtn.addEventListener('click', () => { window.location.href = '/forgot' })
+
+    let selectedRow = null
+
+    // Disable sample buttons until trends load
+    document.addEventListener('DOMContentLoaded', () => {
+      const b1 = document.getElementById('btnGetSample')
+      const b2 = document.getElementById('btnRandom')
+      if (b1) b1.disabled = true
+      if (b2) b2.disabled = true
+    })
+
+    async function loadUniqueValues() {
+      const res = await fetch('/api/demo-unique-values')
+      const j = await res.json()
+      if (j.status !== 'ok') return
+
+      const selHour = document.getElementById('selHour')
+      j.hours.forEach(h => {
+        const opt = document.createElement('option'); opt.value = h; opt.textContent = h; selHour.appendChild(opt)
+      })
+
+      const selLoc = document.getElementById('selLocation')
+      j.locations.forEach(v => { const opt = document.createElement('option'); opt.value = v; opt.textContent = v; selLoc.appendChild(opt) })
+
+      const selDev = document.getElementById('selDevice')
+      j.devices.forEach(v => { const opt = document.createElement('option'); opt.value = v; opt.textContent = v; selDev.appendChild(opt) })
+
+      const selTarget = document.getElementById('selTarget')
+      j.targets.forEach(v => { const opt = document.createElement('option'); opt.value = v; opt.textContent = v; selTarget.appendChild(opt) })
+
+      // populate known-device choices if provided
+      const selKnown = document.getElementById('selKnown')
+      selKnown.innerHTML = '<option value="">Any</option>'
+      if (j.known_values && Array.isArray(j.known_values)) {
+        j.known_values.forEach(v => {
+          const opt = document.createElement('option'); opt.value = v; opt.textContent = v; selKnown.appendChild(opt)
+        })
+      } else {
+        // fallback to True/False
+        ['True','False'].forEach(v=>{ const opt=document.createElement('option'); opt.value=v; opt.textContent=v; selKnown.appendChild(opt) })
+      }
+    }
+
+    async function loadTrends() {
+      const res = await fetch('/api/demo-trends')
+      const j = await res.json()
+      if (j.status !== 'ok') return
+
+      // Hourly chart
+      const ctxH = document.getElementById('chartHourly')
+      const labels = Object.keys(j.hourly).map(x=>x)
+      const dataH = Object.values(j.hourly)
+      if (window.hourlyChart) window.hourlyChart.destroy()
+      window.hourlyChart = new Chart(ctxH, { type:'bar', data:{labels:labels, datasets:[{label:'Count', data:dataH, backgroundColor:'#6aa6ff'}] } })
+
+      // Target pie
+      const ctxT = document.getElementById('chartTarget')
+      const labelsT = Object.keys(j.target_class)
+      const dataT = Object.values(j.target_class)
+      if (window.targetChart) window.targetChart.destroy()
+      window.targetChart = new Chart(ctxT, { type:'pie', data:{labels:labelsT, datasets:[{data:dataT, backgroundColor:['#4caf50','#ff7043']}]} })
+
+      // Top devices
+      const ctxD = document.getElementById('chartDevices')
+      const devPairs = Object.entries(j.devices).sort((a,b)=>b[1]-a[1]).slice(0,8)
+      const labelsD = devPairs.map(x=>x[0])
+      const dataD = devPairs.map(x=>x[1])
+      if (window.devicesChart) window.devicesChart.destroy()
+      window.devicesChart = new Chart(ctxD, { type:'bar', data:{labels:labelsD, datasets:[{label:'Count', data:dataD, backgroundColor:'#9b59b6'}]} })
+
+      // Enable sample buttons after trends loaded
+      const b1 = document.getElementById('btnGetSample')
+      const b2 = document.getElementById('btnRandom')
+      if (b1) b1.disabled = false
+      if (b2) b2.disabled = false
+    }
+
+    async function getSample(filters) {
+      const params = new URLSearchParams()
+      if (filters.hour) params.append('hour', filters.hour)
+      if (filters.device_type) params.append('device_type', filters.device_type)
+      if (filters.location) params.append('location', filters.location)
+      if (filters.is_known) params.append('is_known', filters.is_known)
+      if (filters.target) params.append('target', filters.target)
+      const res = await fetch('/api/demo-sample-row?' + params.toString())
+      const j = await res.json()
+      if (res.status === 200 && j.status === 'ok') return j.row
+      throw new Error(j.detail || 'No sample')
+    }
+
+    document.getElementById('btnGetSample').addEventListener('click', async () => {
+      const filters = {
+        hour: document.getElementById('selHour').value || null,
+        device_type: document.getElementById('selDevice').value || null,
+        location: document.getElementById('selLocation').value || null,
+        is_known: document.getElementById('selKnown').value || null,
+        target: document.getElementById('selTarget').value || null
+      }
+      try {
+        const row = await getSample(filters)
+        setSelectedRow(row)
+      } catch (err) {
+        alert('No sample found for selected filters')
+      }
+    })
+
+    document.getElementById('btnRandom').addEventListener('click', async () => {
+      try {
+        const row = await getSample({})
+        setSelectedRow(row)
+      } catch (err) {
+        alert('Unable to get random sample')
+      }
+    })
+
+    function setSelectedRow(row) {
+      selectedRow = row
+      const box = document.getElementById('sampleBox')
+      box.innerHTML = `
+        <table style="width:100%; margin-bottom:8px">
+          <tr><th align="left">Timestamp</th><td>${row.Timestamp}</td></tr>
+          <tr><th align="left">IP</th><td>${row.IP_Address}</td></tr>
+          <tr><th align="left">Device</th><td>${row.Device_Type}</td></tr>
+          <tr><th align="left">Location</th><td>${row.Location}</td></tr>
+          <tr><th align="left">Known</th><td>${row.Is_Known_Device}</td></tr>
+          <tr><th align="left">Class</th><td>${row.Target_Class}</td></tr>
+        </table>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" value="" id="forceMfaCheckDemo">
+            <label class="form-check-label" for="forceMfaCheckDemo">Require OTP (force MFA for this session)</label>
+          </div>
+          <div style="margin-left:auto;font-size:13px;color:#666">Auto-fill the main login form on Home</div>
+        </div>
+      `
+      // Auto-fill form fields from selected sample
+      document.getElementById('inputDeviceId').value = row.Device_Type || document.getElementById('inputDeviceId').value
+      document.getElementById('inputIP').value = row.IP_Address || document.getElementById('inputIP').value
+      document.getElementById('inputTimestamp').value = row.Timestamp || document.getElementById('inputTimestamp').value
+      document.getElementById('inputUsername').value = 'demo_user'
+
+      // Save a demo context that the main login form can use (including force_mfa flag)
+      const demo_context = {
+        hour: parseInt(String(row.Timestamp).split(':')[0]) || new Date().getHours(),
+        known_device: (String(row.Is_Known_Device).toLowerCase() === 'true') ? 1 : 0,
+        device_type: row.Device_Type || 0,
+        location: row.Location || 0,
+        ip_address: row.IP_Address || '',
+        device_id: document.getElementById('inputDeviceId').value || '',
+        prefill_username: 'demo_user',
+        force_mfa: false
+      }
+      sessionStorage.setItem('demo_context', JSON.stringify(demo_context))
+
+      // checkbox to update stored demo_context
+      document.getElementById('forceMfaCheckDemo').addEventListener('change', (e) => {
+        const ctx = JSON.parse(sessionStorage.getItem('demo_context') || '{}')
+        ctx.force_mfa = e.target.checked
+        sessionStorage.setItem('demo_context', JSON.stringify(ctx))
+        if (e.target.checked) alert('🔒 Demo: MFA will be required for Next login on Home')
+      })
+
+      document.getElementById('simulateBtn').disabled = false
+      document.getElementById('result').innerHTML = ''
+    }
+
+    // Clear button
+    document.getElementById('btnClear').addEventListener('click', (e) => {
+      e.preventDefault()
+      document.getElementById('inputDeviceId').value = ''
+      document.getElementById('inputIP').value = ''
+      document.getElementById('inputTimestamp').value = ''
+      document.getElementById('inputUsername').value = ''
+      document.getElementById('inputPassword').value = ''
+    })
+
+    // Init
+    async function loadModelMetrics() {
+      try {
+        const res = await fetch('/api/model-metrics')
+        const m = await res.json()
+        if (m && m.train_accuracy != null) {
+          document.getElementById('modelMetrics').innerHTML =
+            `<p>Train accuracy: ${(m.train_accuracy*100).toFixed(1)}%</p>` +
+            `<p>Test accuracy: ${(m.test_accuracy*100).toFixed(1)}%</p>` +
+            `<p>Error rate: ${(m.error_rate*100).toFixed(1)}%</p>`
+        } else {
+          document.getElementById('modelMetrics').innerText = 'Metrics unavailable';
+        }
+      } catch (e) {
+        document.getElementById('modelMetrics').innerText = 'Error loading metrics';
+      }
+    }
+
+    document.getElementById('btnTrainModel').addEventListener('click', async () => {
+      const btn = document.getElementById('btnTrainModel');
+      btn.disabled = true;
+      btn.innerText = 'Training...';
+      try {
+        const tres = await fetch('/api/train-model', {method:'POST'});
+        if (tres.ok) {
+          await loadModelMetrics();
+          alert('Model retrained successfully');
+        } else {
+          alert('Training failed');
+        }
+      } catch (e) {
+        alert('Training error');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Re‑train Model';
+      }
+    });
+
+    async function loadLogs() {
+      try {
+        const res = await fetch('/api/login-history?limit=25')
+        const j = await res.json()
+        const container = document.getElementById('demoLogs')
+        container.innerHTML = ''
+        if (j.count === 0 || !j.data) {
+          container.innerHTML = '<div style="color:#666">No logs</div>'
+          return
+        }
+        j.data.forEach(item => {
+          const el = document.createElement('div')
+          el.style.padding = '6px 8px'
+          el.style.borderBottom = '1px solid #f1f1f1'
+          el.innerHTML = `<strong>${item.username}</strong> — ${new Date(item.timestamp).toLocaleString()} — Risk: ${((item.risk_score||0)*100).toFixed(1)}% — <em>${item.status}</em>`
+          container.appendChild(el)
+        })
+      } catch (e) {
+        console.warn('Unable to load logs', e)
+      }
+    }
+
+    (async function(){
+      await loadModelMetrics()
+      await loadUniqueValues()
+      await loadTrends()
+      // load a random sample to start
+      try { const r = await getSample({}); setSelectedRow(r) } catch(e) {}
+      await loadLogs()
+    })()
+  </script>
+</body>
+</html>

@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zero-Trust AI-MFA - Xác Thực MFA</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        .mfa-container {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 500px;
+            width: 100%;
+            padding: 50px 40px;
+            animation: slideUp 0.5s ease-out;
+        }
+        
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .logo {
+            font-size: 48px;
+            margin-bottom: 15px;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+        
+        .header h1 {
+            color: #333;
+            font-size: 24px;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            color: #666;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        
+        .warning-banner {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 14px;
+            color: #856404;
+        }
+        
+        .warning-banner strong {
+            display: block;
+            margin-bottom: 5px;
+            color: #333;
+        }
+        
+        .otp-input-group {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin: 30px 0;
+        }
+        
+        .otp-input {
+            width: 50px;
+            height: 60px;
+            font-size: 28px;
+            font-weight: 700;
+            text-align: center;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            transition: all 0.3s ease;
+            background: #f9f9f9;
+        }
+        
+        .otp-input:focus {
+            outline: none;
+            border-color: #667eea;
+            background: white;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+            transform: translateY(-2px);
+        }
+        
+        .otp-input.filled {
+            background: #f0f0f0;
+            border-color: #667eea;
+            color: #667eea;
+        }
+        
+        .otp-input.error {
+            border-color: #dc3545;
+            background: #ffe5e5;
+            animation: shake 0.5s;
+        }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 600;
+            font-size: 14px;
+        }
+        
+        .form-group input[type="text"],
+        .form-group input[type="password"] {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: all 0.3s ease;
+            background: #f9f9f9;
+        }
+        
+        .form-group input:focus {
+            outline: none;
+            border-color: #667eea;
+            background: white;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        
+        .btn-verify {
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 10px;
+        }
+        
+        .btn-verify:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-verify:active {
+            transform: translateY(0);
+        }
+        
+        .btn-verify:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .alert {
+            border-radius: 8px;
+            border: none;
+            margin-bottom: 20px;
+            animation: slideDown 0.3s ease-out;
+        }
+        
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .alert-danger {
+            background: #ffe5e5;
+            color: #d63031;
+        }
+        
+        .alert-success {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .alert-warning {
+            background: #fff3cd;
+            color: #856404;
+        }
+        
+        .alert-info {
+            background: #cfe2ff;
+            color: #084298;
+        }
+        
+        .loading-spinner {
+            display: none;
+            text-align: center;
+            margin-top: 10px;
+        }
+        
+        .spinner-border {
+            width: 20px;
+            height: 20px;
+            border-width: 2px;
+        }
+        
+        .timer {
+            text-align: center;
+            color: #666;
+            font-size: 14px;
+            margin-top: 20px;
+            padding: 15px;
+            background: #f5f5f5;
+            border-radius: 8px;
+            border-left: 3px solid #667eea;
+        }
+        
+        .timer strong {
+            color: #d63031;
+            font-size: 16px;
+        }
+        
+        .back-link {
+            display: block;
+            text-align: center;
+            margin-top: 20px;
+            color: #667eea;
+            text-decoration: none;
+            font-size: 14px;
+            transition: color 0.3s ease;
+        }
+        
+        .back-link:hover {
+            color: #764ba2;
+            text-decoration: underline;
+        }
+        
+        .info-box {
+            background: #f0f7ff;
+            border-left: 4px solid #667eea;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 13px;
+            color: #333;
+            line-height: 1.6;
+        }
+        
+        .info-box strong {
+            color: #667eea;
+        }
+        
+        .attempts-warning {
+            display: none;
+            background: #ffe5e5;
+            border-left: 4px solid #dc3545;
+            padding: 12px 15px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            font-size: 13px;
+            color: #d63031;
+        }
+    </style>
+</head>
+<body>
+    <div class="mfa-container">
+        <div class="header">
+            <div class="logo">🔑</div>
+            <h1>Xác Thực MFA</h1>
+            <p>Nhập mã 6 ký số từ ứng dụng Authenticator của bạn</p>
+        </div>
+        
+        <div id="alerts"></div>
+        
+        <div class="warning-banner">
+            <strong>⚠️ Phát hiện bất thường</strong>
+            Đã phát hiện yêu cầu đăng nhập từ thiết bị/vị trí mới hoặc không quen thuộc.
+            Vui lòng nhập mã xác thực để tiếp tục.
+        </div>
+        
+        <div class="info-box">
+            <strong>💡 Hướng dẫn:</strong><br>
+            Mở ứng dụng Google Authenticator, Microsoft Authenticator hoặc Authy trên điện thoại của bạn.
+            Tìm mã 6 ký số cho "Zero-Trust-MFA" và nhập dưới đây.
+        </div>
+        
+        <div id="attemptsWarning" class="attempts-warning"></div>
+        
+        <form id="mfaForm">
+            <!-- OTP Input Group -->
+            <div style="margin-bottom: 20px;">
+                <label style="display: block; text-align: center; margin-bottom: 15px; color: #333; font-weight: 600;">
+                    Mã 6 ký số
+                </label>
+                <div class="otp-input-group" id="otpInputs">
+                    <input type="text" class="otp-input" maxlength="1" placeholder="0" inputmode="numeric">
+                    <input type="text" class="otp-input" maxlength="1" placeholder="0" inputmode="numeric">
+                    <input type="text" class="otp-input" maxlength="1" placeholder="0" inputmode="numeric">
+                    <input type="text" class="otp-input" maxlength="1" placeholder="0" inputmode="numeric">
+                    <input type="text" class="otp-input" maxlength="1" placeholder="0" inputmode="numeric">
+                    <input type="text" class="otp-input" maxlength="1" placeholder="0" inputmode="numeric">
+                </div>
+                <input type="hidden" id="fullOTP" value="">
+            </div>
+            
+            <button type="submit" class="btn-verify" id="verifyBtn">
+                <span id="verifyBtnText">Xác Thực</span>
+                <div class="loading-spinner" id="verifySpinner">
+                    <div class="spinner-border spinner-border-sm text-light" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            </button>
+        </form>
+        
+        <div class="timer">
+            ⏱️ Mã hết hạn trong: <strong id="timeRemaining">30s</strong>
+        </div>
+        
+        <a href="/" class="back-link">← Quay lại đăng nhập</a>
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const otpInputs = document.querySelectorAll('.otp-input');
+        const fullOTPInput = document.getElementById('fullOTP');
+        const mfaForm = document.getElementById('mfaForm');
+        const verifyBtn = document.getElementById('verifyBtn');
+        
+        let timeRemaining = 30;
+        let sessionId = sessionStorage.getItem('session_id');
+        let username = sessionStorage.getItem('username');
+        
+        // ============= OTP Input Handler =============
+        
+        otpInputs.forEach((input, index) => {
+            input.addEventListener('input', (e) => {
+                const value = e.target.value;
+                
+                // Chỉ cho phép số
+                if (!/^\d*$/.test(value)) {
+                    e.target.value = '';
+                    return;
+                }
+                
+                // Tự động chuyển đến ô tiếp theo
+                if (value && index < otpInputs.length - 1) {
+                    otpInputs[index + 1].focus();
+                }
+                
+                // Cập nhật full OTP
+                updateFullOTP();
+            });
+            
+            input.addEventListener('keydown', (e) => {
+                // Xử lý phím Backspace
+                if (e.key === 'Backspace' && !input.value && index > 0) {
+                    otpInputs[index - 1].focus();
+                    otpInputs[index - 1].value = '';
+                    updateFullOTP();
+                }
+                
+                // Xử lý phím mũi tên
+                if (e.key === 'ArrowLeft' && index > 0) {
+                    otpInputs[index - 1].focus();
+                }
+                if (e.key === 'ArrowRight' && index < otpInputs.length - 1) {
+                    otpInputs[index + 1].focus();
+                }
+            });
+            
+            input.addEventListener('paste', (e) => {
+                e.preventDefault();
+                const paste = (e.clipboardData || window.clipboardData).getData('text');
+                const digits = paste.replace(/\D/g, '').substring(0, 6);
+                
+                for (let i = 0; i < digits.length; i++) {
+                    otpInputs[i].value = digits[i];
+                }
+                updateFullOTP();
+                
+                if (digits.length === 6) {
+                    otpInputs[5].focus();
+                }
+            });
+        });
+        
+        function updateFullOTP() {
+            const otp = Array.from(otpInputs).map(input => input.value).join('');
+            fullOTPInput.value = otp;
+            
+            // Mark filled inputs
+            otpInputs.forEach((input, index) => {
+                if (input.value) {
+                    input.classList.add('filled');
+                } else {
+                    input.classList.remove('filled');
+                }
+            });
+        }
+        
+        // ============= Timer =============
+        
+        function startTimer() {
+            const timerInterval = setInterval(() => {
+                timeRemaining--;
+                document.getElementById('timeRemaining').textContent = `${timeRemaining}s`;
+                
+                if (timeRemaining <= 0) {
+                    clearInterval(timerInterval);
+                    otpInputs.forEach(input => input.disabled = true);
+                    verifyBtn.disabled = true;
+                    showAlert('❌ Mã đã hết hạn. Vui lòng quay lại đăng nhập', 'danger');
+                }
+            }, 1000);
+        }
+        
+        // ============= UI Functions =============
+        
+        function showAlert(message, type = 'danger') {
+            const alertHTML = `
+                <div class="alert alert-${type} alert-dismissible fade show" role="alert">
+                    ${message}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            `;
+            document.getElementById('alerts').insertAdjacentHTML('beforeend', alertHTML);
+            
+            // Auto close sau 5s (ngoài trừ error)
+            if (type !== 'danger') {
+                setTimeout(() => {
+                    const alerts = document.getElementById('alerts').querySelectorAll('.alert');
+                    if (alerts.length > 0) {
+                        alerts[0].remove();
+                    }
+                }, 5000);
+            }
+        }
+        
+        function showAttemptsWarning(remaining) {
+            const warning = document.getElementById('attemptsWarning');
+            if (remaining > 0 && remaining < 3) {
+                warning.style.display = 'block';
+                warning.textContent = `⚠️ Còn ${remaining} lần thử. Nếu sai ${3 - remaining} lần nữa, tài khoản sẽ bị khóa 5 phút.`;
+            } else {
+                warning.style.display = 'none';
+            }
+        }
+        
+        // ============= Form Submit =============
+        
+        mfaForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            if (!sessionId) {
+                showAlert('❌ Session không hợp lệ. Vui lòng đăng nhập lại', 'danger');
+                setTimeout(() => window.location.href = '/', 2000);
+                return;
+            }
+            
+            const code = fullOTPInput.value;
+            
+            if (code.length !== 6 || !/^\d{6}$/.test(code)) {
+                showAlert('⚠️ Vui lòng nhập mã 6 ký số', 'warning');
+                otpInputs.forEach(input => input.classList.add('error'));
+                setTimeout(() => {
+                    otpInputs.forEach(input => input.classList.remove('error'));
+                }, 500);
+                return;
+            }
+            
+            // Disable button
+            verifyBtn.disabled = true;
+            document.getElementById('verifySpinner').style.display = 'block';
+            
+            try {
+                const response = await fetch('/api/verify-mfa', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        session_id: sessionId,
+                        code: code
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    showAlert(data.message, 'success');
+                    
+                    // Redirect after 2s
+                    setTimeout(() => {
+                        window.location.href = '/static/success.html';
+                    }, 2000);
+                
+                } else {
+                    showAlert(data.message, 'danger');
+                    showAttemptsWarning(data.remaining_attempts);
+                    
+                    // Clear và focus lại
+                    otpInputs.forEach(input => {
+                        input.value = '';
+                        input.classList.remove('filled');
+                        input.classList.add('error');
+                    });
+                    
+                    setTimeout(() => {
+                        otpInputs.forEach(input => input.classList.remove('error'));
+                        otpInputs[0].focus();
+                    }, 500);
+                    
+                    // Disable inputs nếu hết lần
+                    if (data.remaining_attempts === 0) {
+                        otpInputs.forEach(input => input.disabled = true);
+                        verifyBtn.disabled = true;
+                    }
+                }
+            
+            } catch (error) {
+                console.error('MFA verification error:', error);
+                showAlert(`❌ Lỗi kết nối: ${error.message}`, 'danger');
+            
+            } finally {
+                verifyBtn.disabled = false;
+                document.getElementById('verifySpinner').style.display = 'none';
+            }
+        });
+        
+        // ============= Initialize =============
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!sessionId) {
+                showAlert('❌ Session không hợp lệ. Quay lại đăng nhập', 'danger');
+                setTimeout(() => window.location.href = '/', 3000);
+                return;
+            }
+            
+            console.log(`🔑 MFA Page Loaded - User: ${username}`);
+            otpInputs[0].focus();
+            startTimer();
+        });
+    </script>
+</body>
+</html>
